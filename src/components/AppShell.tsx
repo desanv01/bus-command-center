@@ -10,12 +10,23 @@ const nav = [
   { href: "/vehicles", label: "Vehicle Info" },
   { href: "/history", label: "Vehicle History" },
   { href: "/drivers", label: "Driver Score" },
-  { href: "/alerts", label: "Alerts" }
+  { href: "/alerts", label: "Alerts" },
 ];
 
-export default function AppShell({ children }: { children: React.ReactNode }) {
+export default function AppShell({
+  children,
+  title,
+  subtitle,
+}: {
+  children: React.ReactNode;
+  title?: string;
+  subtitle?: string;
+}) {
   const { logout, user } = useAuth();
   const pathname = usePathname();
+
+  const headerTitle = title ?? "Control Center";
+  const headerSubtitle = subtitle ?? "Fleet Operations Dashboard";
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "260px 1fr", minHeight: "100vh" }}>
@@ -37,7 +48,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 padding: "10px 12px",
                 borderRadius: 12,
                 background: pathname === n.href ? "rgba(255,255,255,0.10)" : "transparent",
-                border: "1px solid rgba(255,255,255,0.08)"
+                border: "1px solid rgba(255,255,255,0.08)",
+                textDecoration: "none",
+                color: "inherit",
               }}
             >
               {n.label}
@@ -55,7 +68,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             background: "rgba(255, 73, 73, 0.15)",
             border: "1px solid rgba(255, 73, 73, 0.35)",
             color: "#ffd1d1",
-            cursor: "pointer"
+            cursor: "pointer",
           }}
         >
           Logout
@@ -69,11 +82,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             borderRadius: 16,
             border: "1px solid rgba(255,255,255,0.08)",
             background: "rgba(255,255,255,0.04)",
-            marginBottom: 16
+            marginBottom: 16,
           }}
         >
-          <div style={{ fontSize: 12, opacity: 0.8 }}>Fleet Operations Dashboard</div>
-          <div style={{ fontSize: 20, fontWeight: 800 }}>Control Center</div>
+          <div style={{ fontSize: 12, opacity: 0.8 }}>{headerSubtitle}</div>
+          <div style={{ fontSize: 20, fontWeight: 800 }}>{headerTitle}</div>
         </div>
 
         {children}
