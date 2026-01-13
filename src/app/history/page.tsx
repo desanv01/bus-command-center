@@ -1,114 +1,149 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import Protected from "@/components/Protected";
 import AppShell from "@/components/AppShell";
-import { VEHICLES, VehicleId } from "@/lib/rtdb";
-import { fetchVehicleTrackCsv } from "@/lib/sheets";
-import { computeTripStats } from "@/lib/scoring";
+import Protected from "@/components/Protected";
 import HistoryPlayback from "@/components/HistoryPlayback";
+import { fetchVehicleTrackCsv } from "@/lib/sheets";
+import type { TrackPoint } from "@/lib/sheets";
 
-function csvEnvKey(vehicle: VehicleId) {
-  return `NEXT_PUBLIC_SHEET_${vehicle.toUpperCase()}_CSV`;
+type VehicleId = "Vehicle1" | "Vehicle2" | "Vehicle3" | "Vehicle4" | "Vehicle5";
+
+function getCsvUrl(vehicle: VehicleId): string {
+  const raw =
+    vehicle === "Vehicle1"
+      ? process.env.NEXT_PUBLIC_SHEET_VEHICLE1_CSV
+      : vehicle === "Vehicle2"
+      ? process.env.NEXT_PUBLIC_SHEET_VEHICLE2_CSV
+      : vehicle === "Vehicle3"
+      ? process.env.NEXT_PUBLIC_SHEET_VEHICLE3_CSV
+      : vehicle === "Vehicle4"
+      ? process.env.NEXT_PUBLIC_SHEET_VEHICLE4_CSV
+      : process.env.NEXT_PUBLIC_SHEET_VEHICLE5_CSV;
+
+  return (raw || "").trim();
 }
 
 export default function HistoryPage() {
-  const speedLimit = Number(process.env.NEXT_PUBLIC_SPEED_LIMIT_KMH || 80);
-
   const [vehicle, setVehicle] = useState<VehicleId>("Vehicle1");
-  const [points, setPoints] = useState<any[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  const [points, setPoints] = useState<TrackPoint[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string>("");
 
-  const csvUrl = useMemo(() => {
-    const key = csvEnvKey(vehicle);
-    return (process.env as any)[key] || "";
-  }, [vehicle]);
+  const speedLimitKmh = useMemo(() => {
+    const n = Number(process.env.NEXT_PUBLIC_SPEED_LIMIT_KMH || 80);
+    return Number.isFinite(n) ? n : 80;
+  }, []);
 
-  const stats = useMemo(() => {
-    if (!points.length) return null;
-    return computeTripStats(points as any, speedLimit);
-  }, [points, speedLimit]);
+  const csvUrl = useMemo(() => getCsvUrl(vehicle), [vehicle]);
+
+  async function load() {
+    setError("");
+    setPoints([]);
+
+    if (!csvUrl) {
+      setError(
+        `CSV URL not set for ${vehicle}. Add NEXT_PUBLIC_SHEET_${vehicle.toUpperCase()}_CSV in .env.local then restart npm run dev.`
+      );
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const data = await fetchVehicleTrackCsv(csvUrl);
+
+      if (!data.length) {
+        setError(
+          "CSV loaded, but no valid points found. Your sheet must have headers like: time/lat/lng/speed (or similar)."
+        );
+      }
+
+      setPoints(data);
+    } catch (e: any) {
+      setError(e?.message || "Failed to load history CSV");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function exportCsvUrl() {
+    if (!csvUrl) {
+      alert("CSV URL not set for this vehicle.");
+      return;
+    }
+    window.open(csvUrl, "_blank", "noopener,noreferrer");
+  }
 
   return (
     <Protected>
       <AppShell>
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-          <div style={{ fontWeight: 900 }}>Vehicle History</div>
+          <div style={{ fontSize: 18, fontWeight: 800 }}>Vehicle History</div>
 
-          <select value={vehicle} onChange={(e) => setVehicle(e.target.value as VehicleId)} style={{ padding: 10, borderRadius: 12 }}>
-            {VEHICLES.map((v) => (
-              <option key={v} value={v}>{v}</option>
+          <select
+            value={vehicle}
+            onChange={(e) => setVehicle(e.target.value as VehicleId)}
+            style={{
+              padding: "10px 12px",
+              borderRadius: 12,
+              border: "1px solid rgba(255,255,255,0.12)",
+              background: "rgba(255,255,255,0.06)",
+              color: "white"
+            }}
+          >
+            {(["Vehicle1", "Vehicle2", "Vehicle3", "Vehicle4", "Vehicle5"] as VehicleId[]).map((v) => (
+              <option key={v} value={v}>
+                {v}
+              </option>
             ))}
           </select>
 
           <button
-            onClick={async () => {
-              setErr("");
-              setBusy(true);
-              try {
-                if (!csvUrl) throw new Error("CSV URL not set in env for this vehicle");
-                const pts = await fetchVehicleTrackCsv(csvUrl);
-                setPoints(pts);
-              } catch (e: any) {
-                setErr(e.message || "Failed to load history");
-              } finally {
-                setBusy(false);
-              }
-            }}
+            onClick={load}
+            disabled={loading}
             style={{
-              padding: "10px 12px",
+              padding: "10px 14px",
               borderRadius: 12,
-              background: "rgba(255,255,255,0.08)",
               border: "1px solid rgba(255,255,255,0.12)",
-              color: "#e7eefc",
+              background: "rgba(255,255,255,0.06)",
+              color: "white",
               cursor: "pointer"
             }}
           >
-            {busy ? "Loading..." : "Load History"}
+            {loading ? "Loading..." : "Load History"}
           </button>
 
           <button
-            onClick={() => window.print()}
+            onClick={exportCsvUrl}
             style={{
-              padding: "10px 12px",
+              padding: "10px 14px",
               borderRadius: 12,
-              background: "rgba(102,255,171,0.12)",
-              border: "1px solid rgba(102,255,171,0.25)",
-              color: "#d7ffe9",
+              border: "1px solid rgba(90, 200, 120, 0.45)",
+              background: "rgba(90, 200, 120, 0.18)",
+              color: "white",
               cursor: "pointer"
             }}
           >
-            Export / Print Report
+            Export / Open CSV
           </button>
         </div>
 
-        {err && <div style={{ marginTop: 10, color: "#ffb3b3" }}>{err}</div>}
+        <div style={{ marginTop: 10, fontSize: 12, opacity: 0.85 }}>
+          Debug: CSV for <b>{vehicle}</b> is{" "}
+          <span style={{ color: csvUrl ? "#5ac878" : "#ff6b6b" }}>
+            {csvUrl ? "SET ✅" : "NOT SET ❌"}
+          </span>
+        </div>
 
-        {stats && (
-          <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(4, minmax(0,1fr))", marginTop: 14 }}>
-            <div style={{ padding: 12, borderRadius: 16, border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.04)" }}>
-              <div style={{ fontSize: 12, opacity: 0.8 }}>Total Distance</div>
-              <div style={{ fontSize: 20, fontWeight: 900 }}>{stats.totalKm.toFixed(2)} km</div>
-            </div>
-            <div style={{ padding: 12, borderRadius: 16, border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.04)" }}>
-              <div style={{ fontSize: 12, opacity: 0.8 }}>Overspeed Distance</div>
-              <div style={{ fontSize: 20, fontWeight: 900 }}>{stats.overspeedKm.toFixed(2)} km</div>
-            </div>
-            <div style={{ padding: 12, borderRadius: 16, border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.04)" }}>
-              <div style={{ fontSize: 12, opacity: 0.8 }}>Overspeed Incidents</div>
-              <div style={{ fontSize: 20, fontWeight: 900 }}>{stats.overspeedCount}</div>
-            </div>
-            <div style={{ padding: 12, borderRadius: 16, border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.04)" }}>
-              <div style={{ fontSize: 12, opacity: 0.8 }}>Speed Limit</div>
-              <div style={{ fontSize: 20, fontWeight: 900 }}>{speedLimit} km/h</div>
-            </div>
-          </div>
-        )}
+        {error && <div style={{ marginTop: 12, color: "#ff6b6b", fontSize: 13 }}>{error}</div>}
 
-        <div style={{ height: 14 }} />
-
-        {!!points.length && <HistoryPlayback points={points as any} speedLimitKmh={speedLimit} />}
+        <div style={{ marginTop: 12 }}>
+          {points.length > 0 ? (
+            <HistoryPlayback points={points} speedLimitKmh={speedLimitKmh} />
+          ) : (
+            <div style={{ opacity: 0.7, fontSize: 13 }}>Load history to view playback.</div>
+          )}
+        </div>
       </AppShell>
     </Protected>
   );

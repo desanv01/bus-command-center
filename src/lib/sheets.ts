@@ -1,12 +1,3 @@
-import { z } from "zod";
-
-const Row = z.object({
-  timestamp: z.string(),
-  lat: z.string(),
-  lng: z.string(),
-  speed: z.string().optional()
-});
-
 export type TrackPoint = {
   ts: number;
   lat: number;
@@ -17,37 +8,44 @@ export type TrackPoint = {
 function parseCsv(csv: string): string[][] {
   return csv
     .trim()
-    .split("\n")
+    .split(/\r?\n/)
     .map((line) => line.split(",").map((c) => c.trim()));
+}
+
+function parseDate(ddmmyy: string) {
+  if (!ddmmyy || ddmmyy.length !== 6) return "";
+  const dd = ddmmyy.slice(0, 2);
+  const mm = ddmmyy.slice(2, 4);
+  const yy = ddmmyy.slice(4, 6);
+  const yyyy = Number(yy) >= 70 ? `19${yy}` : `20${yy}`;
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function parseTime(hhmmss: string) {
+  const t = (hhmmss || "").split(".")[0].padStart(6, "0");
+  if (t.length !== 6) return "";
+  return `${t.slice(0, 2)}:${t.slice(2, 4)}:${t.slice(4, 6)}`;
 }
 
 export async function fetchVehicleTrackCsv(url: string): Promise<TrackPoint[]> {
   const res = await fetch(url, { cache: "no-store" });
   if (!res.ok) throw new Error("Failed to fetch CSV");
+
   const csv = await res.text();
-
   const rows = parseCsv(csv);
-  const header = rows[0].map((h) => h.toLowerCase());
-
-  const idxTs = header.findIndex((h) => h.includes("time"));
-  const idxLat = header.findIndex((h) => h.includes("lat"));
-  const idxLng = header.findIndex((h) => h.includes("lng") || h.includes("lon"));
-  const idxSpd = header.findIndex((h) => h.includes("speed"));
 
   const points: TrackPoint[] = [];
-  for (let i = 1; i < rows.length; i++) {
-    const r = rows[i];
-    const obj = Row.parse({
-      timestamp: r[idxTs] ?? "",
-      lat: r[idxLat] ?? "",
-      lng: r[idxLng] ?? "",
-      speed: idxSpd >= 0 ? r[idxSpd] : "0"
-    });
 
-    const ts = Date.parse(obj.timestamp) || Number(obj.timestamp) || 0;
-    const lat = Number(obj.lat);
-    const lng = Number(obj.lng);
-    const speedKmh = Number(obj.speed || 0);
+  for (const r of rows) {
+    const lat = Number(r[0]);
+    const lng = Number(r[1]);
+    const dateIso = parseDate(r[2]);
+    const timeIso = parseTime(r[3]);
+    const speedKmh = Number(r[4] ?? 0);
+
+    if (!dateIso || !timeIso) continue;
+
+    const ts = Date.parse(`${dateIso}T${timeIso}`);
 
     if (Number.isFinite(lat) && Number.isFinite(lng) && ts) {
       points.push({ ts, lat, lng, speedKmh });
